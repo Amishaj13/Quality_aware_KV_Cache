@@ -204,7 +204,7 @@ python main.py recommend --report        # Pareto fronts + example choices -> re
 Base paper: Yuan et al., *KV Cache Compression, But What Must We Give in Return?* (EMNLP 2024 Findings),
 which benchmarks KV-cache compression on LongBench and Needle-in-a-Haystack. This project narrows it to
 long-context **coding** workloads and adds position sensitivity and a recommendation step.
-Comparison formulas, ready for the first compressed run (`evaluation/comparison.py`):
+Comparison formulas (`evaluation/comparison.py`), reported per workload and method in `results/comparison/methods_comparison.md`:
 
 | | Formula |
 |---|---|
@@ -213,7 +213,7 @@ Comparison formulas, ready for the first compressed run (`evaluation/comparison.
 | Compression ratio | CR = M_full / M_compressed |
 | pass@1 (greedy) | correct code tasks / all code tasks (failed and OOM runs count as wrong) |
 
-They are not reported for the baseline, because there is nothing to compare yet.
+For the full cache itself they are 100% / 0% / 1 by definition, so they are reported only for the compressed methods.
 
 ## Configuration
 - `configs/model_config.yaml`: model, revision, dtype, attention, quantization, fallback model.
@@ -263,7 +263,7 @@ configs/                 model / experiment / long-context / hardware YAML
 datasets/                sample_tasks.json + builder; prepare_longcodeu.py -> processed/longcodeu_8k.json
 models/model_loader.py   tokenizer + model, loaded once
 inference/               prompt building, context budget, timed full-cache generation
-cache_methods/           CacheMethod interface; "full" implemented, six methods registered as planned
+cache_methods/           CacheMethod interface; full, kivi4/kivi2, snapkv, streamingllm, offload implemented; others registered as planned
 recommender/             quality-aware method recommender (profiles from results/json, rules, report)
 evaluation/              correctness (AST + execution), memory, latency, text-quality, LongCodeU metrics, QR/MR/CR/pass@1
 scripts/                 server_report, check_gpu, download_model, baseline_inference, run_experiments,
