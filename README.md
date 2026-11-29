@@ -1,14 +1,19 @@
 # Quality-Aware KV-Cache Optimization for Long-Context LLM Coding Workloads
 
-**Phase 1: full KV-cache baseline pipeline on AWS SageMaker** (first review: 1 December 2026).
+**Full-cache baseline plus five KV-cache methods, measured on AWS SageMaker, and a quality-aware method recommender** (first review: 1 December 2026).
 
-This repository loads `Qwen/Qwen2.5-Coder-7B-Instruct`, runs 30 Python coding tasks with the
-**standard full KV cache**, measures latency (TTFT, TPOT, total), GPU memory and actual KV-cache
-bytes, scores the answers by executing hidden unit tests, and writes JSON, CSV and charts.
+This repository loads `Qwen/Qwen2.5-Coder-7B-Instruct` and runs Python coding workloads (30 custom tasks, an 8K
+position-sensitivity sweep, and an 80-sample LongCodeU 0~8K subset) with the **standard full KV cache** and with
+**KIVI (4/2-bit), SnapKV, StreamingLLM and CPU offloading**. It measures latency (TTFT, TPOT, total), GPU memory and
+actual KV-cache bytes, scores answers by executing hidden unit tests (or LongCodeU's metrics), compares every method
+with the full cache (quality retention, memory reduction, slowdown) and recommends a method for a given memory,
+speed and quality budget. Results are in `results/` and `results/comparison/methods_comparison.md`.
 
-> This is a **baseline**, not a compression benchmark. No compression method has been run, so
-> no memory reduction or quality retention is reported anywhere. 30 samples demonstrate the
-> pipeline; they are not statistically conclusive.
+> Headline (Qwen2.5-Coder-7B, A10G, 8K budget): KIVI-2 keeps 96% of LongCodeU quality with 80% less KV memory and
+> 1.18x slower tokens; offloading keeps 100% quality with ~96% less KV on the GPU but up to 2x slower tokens;
+> SnapKV and StreamingLLM at 1024 tokens keep only ~39% on LongCodeU. Samples are small (30 / 80 / 150), so
+> differences of a few points are within noise. At batch 1 and 8K the KV cache is a small part of peak GPU memory
+> (the 14 GiB of weights dominate).
 
 ![architecture](docs/architecture.png)
 
@@ -16,9 +21,11 @@ bytes, scores the answers by executing hidden unit tests, and writes JSON, CSV a
 
 | Check | Where | Status |
 |---|---|---|
-| Unit tests (evaluation, configs, results, charts, inference plumbing, position sweep, LongCodeU loader + metrics) | CPU, Python 3.13, transformers 5.24 and 4.46 | 42 passed, 2 GPU-only tests skipped |
+| Unit tests (evaluation, configs, results, charts, inference plumbing, position sweep, LongCodeU loader + metrics, cache methods, recommender) | CPU, Python 3.13, torch 2.15, transformers 5.14.1 | 75 passed, 4 GPU-only tests skipped |
 | End-to-end run of all 30 tasks | CPU, tiny **random-weight** Qwen2-architecture model | runs, saves, evaluates, charts (output is gibberish by design) |
-| Qwen2.5-Coder-7B on GPU | SageMaker, NVIDIA A10G (ml.g5.xlarge) | **done**: baseline_001, position sweep, LongCodeU 0~8K (see `results/`) |
+| Qwen2.5-Coder-7B on GPU | SageMaker, NVIDIA A10G (ml.g5.xlarge) | **done**: baseline_001, position sweep, LongCodeU 0~8K, full cache (see `results/`) |
+| KIVI-4/2, SnapKV 1024/2048, StreamingLLM 1024/2048, CPU offloading on GPU | SageMaker, NVIDIA A10G (ml.g5.xlarge) | **done**: custom tasks, position sweep and LongCodeU for every method; comparison in `results/comparison/` |
+| Recommender | CPU, from the saved results | **done**: `results/recommender/` |
 
 A step-by-step walkthrough of the pipeline is in [docs/PIPELINE_WALKTHROUGH.md](docs/PIPELINE_WALKTHROUGH.md); the full research and module guide is in [docs/PIPELINE_EXPLAINED.md](docs/PIPELINE_EXPLAINED.md).
 
@@ -277,7 +284,9 @@ and was the reference for `cache_methods/kivi.py`, which runs inside this pipeli
 Keep its results separate: different model (Llama-3.1-8B), fp16, and a needle-retrieval task.
 
 ## Known limitations
-- StreamingLLM and CPU offloading are implemented; their GPU results are pending (run `scripts/run_streaming_offload.sh`).
+- Small samples (30 custom tasks, 80 LongCodeU, 150 position prompts) and greedy decoding with one run each: differences of a few points are within noise.
+- SnapKV and StreamingLLM do not compress the 30 short custom tasks (~240 tokens, under the 1024/2048 budget), so their custom-task rows equal the full cache.
+- Tested with transformers 5.14.1. transformers 5.24 changed the cache-layer API and breaks the KIVI and SnapKV tests, so `requirements.txt` pins `<5.15`.
 - 30 hand-written tasks are short (a few hundred tokens each) unless padded with the long-context config; the
   padding is synthetic code, so it tests position sensitivity, not real repository understanding.
 - The position sweep uses synthetic filler code, so it measures retrieval of the task code by position, not real cross-file reasoning.
